@@ -41,7 +41,8 @@ class AllowedRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 
 def open_url(request, timeout):
-    return urllib.request.build_opener(AllowedRedirectHandler).open(request, timeout)
+    # The second positional argument is the request body, not the timeout.
+    return urllib.request.build_opener(AllowedRedirectHandler).open(request, timeout=timeout)
 
 
 def sha256(path):
@@ -114,6 +115,18 @@ def _acquire_lock(lock, name):
     fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
 
 
+def _release_lock(lock):
+    """Drop a Windows byte lock before the handle closes, so the file can be deleted."""
+    if not _windows():
+        return
+    import msvcrt
+    try:
+        lock.seek(0)
+        msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+    except OSError:
+        pass
+
+
 def download(url, dest, expected, *, attempts=4):
     if attempts < 1:
         raise ValueError('Download attempts must be positive')
@@ -125,11 +138,18 @@ def download(url, dest, expected, *, attempts=4):
     lock_path = dest.with_name(dest.name + '.lock')
     lock_path.touch(exist_ok=True)
     # r+b so a seek(0) write replaces the first byte. Append mode ignores seek on Linux.
-    with lock_path.open('r+b') as lock:
-        _acquire_lock(lock, dest.name)
-        try:
-            return _download_locked(url, dest, expected, attempts)
-        finally:
+    acquired = False
+    try:
+        with lock_path.open('r+b') as lock:
+            _acquire_lock(lock, dest.name)
+            acquired = True
+            try:
+                return _download_locked(url, dest, expected, attempts)
+            finally:
+                _release_lock(lock)
+    finally:
+        # Close the handle before unlinking. Windows refuses to delete an open file.
+        if acquired:
             lock_path.unlink(missing_ok=True)
 
 

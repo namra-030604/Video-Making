@@ -158,12 +158,16 @@ class InstallerTests(unittest.TestCase):
         full = b'abcdef'
         sizes = []
 
+        fake = SimpleNamespace(LK_NBLCK=1, LK_LOCK=0, LK_UNLCK=0)
+
         def locking(fd, mode, length):
+            if mode != fake.LK_NBLCK:
+                return
             sizes.append((os.fstat(fd).st_size, mode, length))
             if len(sizes) == 1:
                 raise OSError('busy')
 
-        fake = SimpleNamespace(locking=locking, LK_NBLCK=1, LK_LOCK=0)
+        fake.locking = locking
         with tempfile.TemporaryDirectory() as folder, patch('lib.downloads.time.sleep') as sleep, patch(
             'lib.downloads.open_url', return_value=Response(full, headers={'Content-Length': '6'})
         ), patch('lib.downloads._windows', return_value=True), patch.dict(sys.modules, {'msvcrt': fake}):
@@ -173,6 +177,14 @@ class InstallerTests(unittest.TestCase):
             self.assertFalse((target.parent / 'asset.lock').exists())
         self.assertEqual(sizes, [(1, fake.LK_NBLCK, 1), (1, fake.LK_NBLCK, 1)])
         sleep.assert_called_once()
+
+    def test_open_url_passes_timeout_as_keyword(self):
+        request = urllib.request.Request('https://example.test/asset')
+        opener = unittest.mock.Mock()
+        with patch('lib.downloads.urllib.request.build_opener', return_value=opener):
+            from lib.downloads import open_url
+            open_url(request, 60)
+        opener.open.assert_called_once_with(request, timeout=60)
 
     def test_redirects_stay_on_pinned_hosts(self):
         from lib.downloads import AllowedRedirectHandler
