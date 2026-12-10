@@ -542,8 +542,11 @@ def build(a, preview=False):
              ('qc', [py, ROOT / 'scripts/qc_final.py', '--project', project])]
     if preview:
         steps = steps[:4]
+        cmd = steps[-1][1]
+        if not getattr(a, 'scan', False):
+            cmd[:] = [part for part in cmd if part != '--scan']
         times = getattr(a, 'times', None)
-        steps[-1][1].extend(['--check', '--times', times] if times else ['--check', '--n', '8'])
+        cmd.extend(['--check', '--times', times] if times else ['--check', '--n', '8'])
     if a.skip_aligner:
         steps = [x for x in steps if x[0] not in ('align', 'subtitles')]
     for name, cmd in steps:
@@ -573,7 +576,7 @@ def smoke(a, out=None):
              ('audio', [py, ROOT / 'scripts/make_audio.py', '--project', project]),
              ('stills', [tool_path('node'), ROOT / 'scripts/stills.mjs', '--project', project, '--n', '6', '--scan']),
              ('render', [tool_path('node'), ROOT / 'scripts/render.mjs', '--project', project]),
-             ('subtitles', [tool_path('node'), ROOT / 'scripts/subtitle_qc.mjs', '--project', project]),
+             ('subtitles', [tool_path('node'), ROOT / 'scripts/subtitle_qc.mjs', '--project', project, '--all-words']),
              ('qc', [py, ROOT / 'scripts/qc_final.py', '--project', project])]
     if a.skip_aligner: steps = [x for x in steps if x[0] not in ('align', 'subtitles')]
     for name, cmd in steps:
@@ -654,6 +657,7 @@ def main():
         b.add_argument('project'); b.add_argument('--force', action='store_true'); b.add_argument('--skip-aligner', action='store_true')
         if command == 'preview':
             b.add_argument('--times', help='comma-separated still times in seconds')
+            b.add_argument('--scan', action='store_true', help='also scan the whole duration for blank or static frames')
     sm = sub.add_parser('smoke', help='run the sample end-to-end')
     sm.add_argument('--clean', action='store_true'); sm.add_argument('--skip-aligner', action='store_true')
     n = sub.add_parser('new', help='scaffold a project')

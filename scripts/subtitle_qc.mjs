@@ -10,6 +10,7 @@ import {writeFile, mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {launch} from '../lib/browser.mjs';
 import {requireVideoTier, args, loadProject} from './common.mjs';
+import {wordSampleStep} from './review_args.mjs';
 try { requireVideoTier(); } catch (e) { console.error(e.message); process.exit(1); }
 
 const A = args(), P = await loadProject(A.project || '.');
@@ -23,7 +24,7 @@ try {
     for (const [x, y, w, h] of m.subtitleBoxes || [])
       if (x < W * side - 0.5 || x + w > W * (1 - side) + 0.5 || y < H * top - 0.5 || y + h > H * bottom + 0.5) report.safe_area.violations.push({t: +t.toFixed(2), box: [x, y, w, h].map(Math.round)});
   }
-  const step = A['all-words'] ? 1 : Math.max(1, Math.ceil(words.length / 60));
+  const step = wordSampleStep(A['all-words'], words.length);
   for (let i = 0; i < words.length; i += step) {
     const w = words[i]; let first = null;
     for (let f = Math.max(0, Math.floor(w.start * fps) - 3); f <= Math.ceil(w.start * fps) + 3; f++) {

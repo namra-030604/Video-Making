@@ -6,11 +6,42 @@ from pathlib import Path
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 CONTENT_RANGE = re.compile(r'bytes (\d+)-(\d+)/(\d+)')
 TRANSIENT_HTTP = {408, 429, 500, 502, 503, 504}
 CHUNK = 256 * 1024
+# Another installer may be fetching a large model. Wait, then give up.
+LOCK_RETRIES = 180
+LOCK_PAUSE = 5
+# Pinned asset URLs, plus hosts those URLs actually redirect to.
+# GitHub release downloads currently redirect to release-assets.githubusercontent.com.
+# objects.githubusercontent.com is the older release-asset host.
+ALLOWED_REDIRECT_HOSTS = frozenset({
+    'dl.fbaipublicfiles.com',
+    'github.com',
+    'raw.githubusercontent.com',
+    'objects.githubusercontent.com',
+    'release-assets.githubusercontent.com',
+    'storage.googleapis.com',
+})
+
+
+class RedirectNotAllowed(Exception):
+    """A download tried to follow a redirect outside the pinned hosts."""
+
+
+class AllowedRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        host = (urllib.parse.urlparse(newurl).hostname or '').lower()
+        if host not in ALLOWED_REDIRECT_HOSTS:
+            raise RedirectNotAllowed('Redirect host %s is not allowed' % (host or newurl))
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def open_url(request, timeout):
+    return urllib.request.build_opener(AllowedRedirectHandler).open(request, timeout)
 
 
 def sha256(path):
@@ -27,7 +58,7 @@ def transfer(url, partial):
     if offset:
         headers['Range'] = 'bytes=%d-' % offset
     request = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(request, timeout=60) as response:
+    with open_url(request, timeout=60) as response:
         if response.status == 206:
             match = CONTENT_RANGE.fullmatch(response.headers.get('Content-Range', ''))
             if not match:
@@ -53,6 +84,36 @@ def transfer(url, partial):
         raise OSError('Asset transfer stopped at byte %d of %d' % (position, total))
 
 
+def _windows():
+    return os.name == 'nt'
+
+
+def _acquire_lock(lock, name):
+    """Lock the download. Windows needs one real byte before msvcrt.locking."""
+    if _windows():
+        import msvcrt
+        last = None
+        for attempt in range(LOCK_RETRIES):
+            # msvcrt.locking rejects a range past EOF, so the file must contain the byte.
+            lock.seek(0)
+            lock.write(b'\0')
+            lock.truncate()
+            lock.flush()
+            lock.seek(0)
+            try:
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                return
+            except OSError as error:
+                last = error
+            if attempt + 1 < LOCK_RETRIES:
+                time.sleep(LOCK_PAUSE)
+        raise RuntimeError('Could not lock %s. If another installer is running, wait for it to finish.'
+                           % name) from last
+    import fcntl
+    # Block until the other installer releases the lock, instead of failing at once.
+    fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+
+
 def download(url, dest, expected, *, attempts=4):
     if attempts < 1:
         raise ValueError('Download attempts must be positive')
@@ -61,20 +122,15 @@ def download(url, dest, expected, *, attempts=4):
         print('  cached:', dest.name)
         return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
-    # Keep the lock file so concurrent processes always lock the same inode.
-    with dest.with_name(dest.name + '.lock').open('a+b') as lock:
-        lock.seek(0)
+    lock_path = dest.with_name(dest.name + '.lock')
+    lock_path.touch(exist_ok=True)
+    # r+b so a seek(0) write replaces the first byte. Append mode ignores seek on Linux.
+    with lock_path.open('r+b') as lock:
+        _acquire_lock(lock, dest.name)
         try:
-            if os.name == 'nt':
-                import msvcrt
-                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError as error:
-            raise RuntimeError('Could not lock %s. If another installer is running, wait for it to finish.'
-                               % dest.name) from error
-        return _download_locked(url, dest, expected, attempts)
+            return _download_locked(url, dest, expected, attempts)
+        finally:
+            lock_path.unlink(missing_ok=True)
 
 
 def _download_locked(url, dest, expected, attempts):
@@ -82,19 +138,20 @@ def _download_locked(url, dest, expected, attempts):
         print('  cached:', dest.name)
         return dest
     partial = dest.with_name(dest.name + '.part')
+    failure = None
     for attempt in range(attempts):
         try:
             # A completed transfer may have been interrupted before publication.
             if not (partial.is_file() and attempt == 0 and sha256(partial) == expected):
                 transfer(url, partial)
                 if sha256(partial) != expected:
-                    partial.unlink()
-                    raise OSError('SHA256 mismatch')
+                    partial.unlink(missing_ok=True)
+                    raise RuntimeError('SHA256 mismatch')
             partial.replace(dest)
         except urllib.error.HTTPError as error:
             if error.code == 416 and partial.is_file():
-                partial.unlink()
-            elif error.code not in TRANSIENT_HTTP:
+                partial.unlink(missing_ok=True)
+            if error.code not in TRANSIENT_HTTP:
                 raise RuntimeError('Download failed for %s: HTTP %s' % (dest.name, error.code)) from error
             failure = error
         except (OSError, http.client.HTTPException) as error:

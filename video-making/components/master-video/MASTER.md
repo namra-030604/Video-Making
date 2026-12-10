@@ -21,7 +21,7 @@ Start with the [production brief](./production-brief.md) and use [narration-led 
 | 2 | Format and layout | [vertical-9-16-framing](../vertical-9-16-framing/COMPONENT.md) (9:16) or the standard (16:9) | width/height/fps, safe zones | captions/title zones decided |
 | 3 | Voice, alignment, music, SFX, loudness | [voice-and-audio](../voice-and-audio/COMPONENT.md) | `audio/voice.wav`, `align/words.json`, `audio/mix.wav` | pace 150-172 wpm (>15 s), >= 97% words aligned, -14 LUFS |
 | 3a | Direct and block key shots | [directing pass](./directing-pass.md) | `shot_plan.json`, short timed preview | the eye path, payoff frame, and performance read at delivery speed |
-| 4 | Visuals: scenes and effects | [visual beats](./visual-beats.md), [motion-graphics](../motion-graphics/COMPONENT.md), [motion-studio](../motion-studio/COMPONENT.md) | `index.html` with `renderFrame(t)` | each beat shows a meaningful change; key actions follow aligned words or music cues |
+| 4 | Visuals: scenes and effects | [visual beats](./visual-beats.md), [motion-graphics](../motion-graphics/COMPONENT.md), [motion-studio](../motion-studio/COMPONENT.md) | `index.html` with `renderFrame(t)` | each beat shows a meaningful change; nothing static > 0.75 s; key actions follow aligned words or music cues |
 | 5 | Captions | [subtitles-karaoke](../subtitles-karaoke/COMPONENT.md) | subtitle drawing + `subtitleBoxes` | subtitle QC PASS |
 | 6 | Short-form edit choices (if a Short/Reel/launch video) | [short-form-editing](../short-form-editing/COMPONENT.md) | hook bar, keyword colours, payoff cut | hook visible < 2 s |
 | 7 | Review stills, determinism, restart-safe render | [qc-and-render](../qc-and-render/COMPONENT.md) | `out/stills/contact.png`, `out/<name>.mp4` | stills look right; `stills.mjs --check` PASS |
@@ -32,6 +32,7 @@ Start with the [production brief](./production-brief.md) and use [narration-led 
 python "$PACK/vsp.py" new my-video                 # phase 0-2: scaffold (copies examples/hello-world)
 # phase 1-6: edit my-video/project.json (lines, size, voice, subtitles, audio) and my-video/index.html (scenes)
 python "$PACK/vsp.py" preview my-video                     # voice -> align -> audio -> stills and determinism
+# Add --scan to sample the whole duration for blank or static frames.
 # Inspect out/stills/contact.png. Review exact cues with stills.mjs --times when needed.
 python "$PACK/vsp.py" build my-video                       # voice -> align -> audio -> stills -> render -> subtitle QC -> final QC
 "$(cat $PACK/.vsp-state/python)" $PACK/scripts/framediff.py my-video/out/my-video.mp4   # optional motion/flash check

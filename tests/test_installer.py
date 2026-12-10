@@ -1,18 +1,21 @@
 import ctypes
 import hashlib
 import io
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+import urllib.parse
+import urllib.request
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'scripts')]
 import vsp
-from lib.downloads import download
+from lib.downloads import ALLOWED_REDIRECT_HOSTS, RedirectNotAllowed, download
 
 
 class Response(io.BytesIO):
@@ -43,12 +46,26 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual([Path(call.args[1]).name for call in run.call_args_list],
                              ['make_voice.py', 'align_words.py', 'make_audio.py', 'stills.mjs'])
             self.assertIn('--check', run.call_args.args)
+            self.assertNotIn('--scan', run.call_args.args)
             self.assertEqual(run.call_args.args[-2:], ('--times', '1.8,2,3.2'))
+
+    def test_preview_scan_is_opt_in(self):
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder)
+            (project / 'project.json').write_text('{}', encoding='utf-8')
+            python = project / 'python'
+            python.touch()
+            args = SimpleNamespace(project=folder, force=False, skip_aligner=False, times=None, scan=True)
+            with patch('vsp.voice_only', return_value=False), patch('vsp.venv_python', return_value=python), \
+                 patch('vsp_common.tool_path', return_value='node'), patch('vsp.run') as run:
+                self.assertEqual(vsp.build(args, preview=True), 0)
+            self.assertIn('--scan', run.call_args.args)
+            self.assertIn('--check', run.call_args.args)
 
     def test_interrupted_download_resumes_on_next_attempt(self):
         full = b'abcdef'
         with tempfile.TemporaryDirectory() as folder, patch('lib.downloads.time.sleep'), patch(
-            'lib.downloads.urllib.request.urlopen', side_effect=[
+            'lib.downloads.open_url', side_effect=[
                 Response(b'abc', headers={'Content-Length': '6'}, interrupted=True),
                 Response(b'def', 206, {'Content-Range': 'bytes 3-5/6'}),
             ]
@@ -62,7 +79,7 @@ class InstallerTests(unittest.TestCase):
     def test_resume_across_runs_when_server_ignores_range(self):
         full = b'abcdef'
         with tempfile.TemporaryDirectory() as folder, patch(
-            'lib.downloads.urllib.request.urlopen', side_effect=[
+            'lib.downloads.open_url', side_effect=[
                 Response(b'abc', headers={'Content-Length': '6'}),
                 Response(full, headers={'Content-Length': '6'}),
             ]
@@ -79,7 +96,7 @@ class InstallerTests(unittest.TestCase):
 
     def test_unexpected_range_does_not_append(self):
         with tempfile.TemporaryDirectory() as folder, patch(
-            'lib.downloads.urllib.request.urlopen',
+            'lib.downloads.open_url',
             return_value=Response(b'xyz', 206, {'Content-Range': 'bytes 0-2/6'})
         ):
             target = Path(folder) / 'asset'
@@ -124,3 +141,48 @@ class InstallerTests(unittest.TestCase):
                     self.assertEqual(vsp.install(opts), max(verify_result, smoke_result))
                 self.assertIn(vsp.MMS_URL, [call.args[0] for call in asset.call_args_list])
                 self.assertEqual(stages, expected)
+
+    def test_checksum_mismatch_fails_without_retry(self):
+        full = b'abcdef'
+        with tempfile.TemporaryDirectory() as folder, patch('lib.downloads.time.sleep') as sleep, patch(
+            'lib.downloads.open_url', return_value=Response(full, headers={'Content-Length': '6'})
+        ) as opened:
+            target = Path(folder) / 'asset'
+            with self.assertRaisesRegex(RuntimeError, 'SHA256 mismatch'):
+                download('https://example.test/asset', target, '0' * 64)
+            self.assertEqual(opened.call_count, 1)
+            sleep.assert_not_called()
+            self.assertFalse((target.parent / 'asset.lock').exists())
+
+    def test_windows_lock_writes_a_byte_and_retries(self):
+        full = b'abcdef'
+        sizes = []
+
+        def locking(fd, mode, length):
+            sizes.append((os.fstat(fd).st_size, mode, length))
+            if len(sizes) == 1:
+                raise OSError('busy')
+
+        fake = SimpleNamespace(locking=locking, LK_NBLCK=1, LK_LOCK=0)
+        with tempfile.TemporaryDirectory() as folder, patch('lib.downloads.time.sleep') as sleep, patch(
+            'lib.downloads.open_url', return_value=Response(full, headers={'Content-Length': '6'})
+        ), patch('lib.downloads._windows', return_value=True), patch.dict(sys.modules, {'msvcrt': fake}):
+            target = Path(folder) / 'asset'
+            download('https://example.test/asset', target, hashlib.sha256(full).hexdigest())
+            self.assertEqual(target.read_bytes(), full)
+            self.assertFalse((target.parent / 'asset.lock').exists())
+        self.assertEqual(sizes, [(1, fake.LK_NBLCK, 1), (1, fake.LK_NBLCK, 1)])
+        sleep.assert_called_once()
+
+    def test_redirects_stay_on_pinned_hosts(self):
+        from lib.downloads import AllowedRedirectHandler
+        handler = AllowedRedirectHandler()
+        request = urllib.request.Request('https://github.com/example/file')
+        allowed = handler.redirect_request(
+            request, None, 302, 'Found', {}, 'https://release-assets.githubusercontent.com/asset')
+        self.assertEqual(urllib.parse.urlparse(allowed.full_url).hostname, 'release-assets.githubusercontent.com')
+        for host in ('objects.githubusercontent.com', 'storage.googleapis.com', 'dl.fbaipublicfiles.com',
+                     'raw.githubusercontent.com', 'github.com'):
+            self.assertIn(host, ALLOWED_REDIRECT_HOSTS)
+        with self.assertRaises(RedirectNotAllowed):
+            handler.redirect_request(request, None, 302, 'Found', {}, 'https://evil.example/asset')

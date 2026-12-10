@@ -30,15 +30,19 @@ Linux x86_64, **macOS 14 or newer**, and Windows 10/11 x64 are supported. Full v
 
 ## Verify and work
 
+`install --ready` verifies the installed tier and, for full video, renders a fresh sample before linking the skill. It prints one of **Full video ready**, **Voice-only ready**, or **Video ready without caption alignment**.
+
 ```text
-python3 vsp.py verify
-python3 vsp.py smoke
+python3 vsp.py install --ready
+python3 vsp.py preview my-video
+python3 vsp.py preview my-video --times 1.8,2,3.2
+python3 vsp.py preview my-video --scan
 python3 vsp.py new my-video
 python3 vsp.py build my-video
 ```
 On Windows PowerShell, replace `python3` with `py -3`.
 
-`verify` exercises the installed tier; full video checks packages, ffmpeg, ffprobe, models, Chrome rendering, routing and links. `smoke` runs the seven stages with restart markers under `smoke-test/out/`, then requires `qc_final.json` to say `pass: true`. `smoke --clean` restarts. `build <dir> --force` rebuilds stages. `new <dir> --motion --vertical` scaffolds a vertical motion-studio project. Use `python vsp.py uninstall-notes` to list installed paths; it removes nothing.
+`preview <project>` runs voice, alignment, audio, and review stills with a determinism check. It does not scan the whole duration or render the video. Add `--scan` to sample for blank or static frames, and `--times` for exact cue times. `verify` exercises the installed tier; full video checks packages, ffmpeg, ffprobe, models, Chrome rendering, routing and links. `smoke` runs the seven stages with restart markers under `smoke-test/out/`, then requires `qc_final.json` to say `pass: true`. `smoke --clean` restarts. `build <dir> --force` rebuilds stages. `new <dir> --motion --vertical` scaffolds a vertical motion-studio project. Use `python vsp.py uninstall-notes` to list installed paths; it removes nothing.
 
 Set `VSP_FFMPEG`, `VSP_FFPROBE`, `VSP_NODE`, `VSP_BLENDER` or `CHROME` for nonstandard executable locations. The finder also checks PATH and common Homebrew, WinGet, Chocolatey, ffmpeg and Blender directories. `--with-blender` checks the optional Blender executable. `--with-maps`, `--with-puppeteer`, `--with-hyperframes` and `--with-remotion` install optional npm packages.
 

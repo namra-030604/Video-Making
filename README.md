@@ -19,7 +19,7 @@ Windows 10/11 x64 (PowerShell; Python 3.8+ bootstrap, Node and ffmpeg):
 ```powershell
 git clone https://github.com/namra-030604/Video-Making; cd Video-Making; powershell -ExecutionPolicy Bypass -File .\install.ps1 --install-system --ready
 ```
-The installer uses uv to create a Python 3.13 environment and downloads checksum-pinned models, fonts, and Chrome. Interrupted asset downloads retry and resume when the server supports byte ranges. The `--ready` option runs component verification and, in the full-video tier, a fresh sample render before linking the skill. Look for **Full video ready** or **Voice-only ready**.
+The installer uses uv to create a Python 3.13 environment and downloads checksum-pinned models, fonts, and Chrome. Interrupted asset downloads retry and resume when the server supports byte ranges. The `--ready` option runs component verification and, in the full-video tier, a fresh sample render before linking the skill. Look for **Full video ready**, **Voice-only ready**, or **Video ready without caption alignment**.
 
 **For AI agents:** Run the setup command above from the full checkout. A generic skill-directory copy can register the router, but the runtime comes from repository setup. Use [Agent setup and troubleshooting](AGENT_INSTALL.md) for preflight and recovery steps.
 
