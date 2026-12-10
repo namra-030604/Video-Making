@@ -6,6 +6,8 @@
   {"prompt": "make it vertical", "expect": "components/vertical-9-16-framing/COMPONENT.md"},
   {"prompt": "check audio loudness", "expect": "components/voice-and-audio/COMPONENT.md"},
   {"prompt": "write a script", "expect": "components/script-writing/COMPONENT.md"},
+  {"prompt": "a retention script for a product launch reel", "expect": "components/script-writing/COMPONENT.md"},
+  {"prompt": "a storytelling script for a mystery short-form video", "expect": "components/script-writing/COMPONENT.md"},
   {"prompt": "background music", "expect": "components/voice-and-audio/COMPONENT.md"},
   {"prompt": "map animation", "expect": "components/motion-graphics/guides/map-and-timeline.md"},
   {"prompt": "resume a failed render", "expect": "components/qc-and-render/COMPONENT.md"},

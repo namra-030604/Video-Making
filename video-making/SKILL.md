@@ -20,6 +20,8 @@ test -f "$PACK/vsp.py" && python3 "$PACK/vsp.py" verify    # once per session; f
 `install.sh` writes `PACK_ROOT` (the absolute repo path) into this folder, so it works for symlinked and copied
 installs; `VSP_PACK` overrides it. Component paths below are relative to this file; commands use `$PACK`.
 
+If the router is present but the pack is missing, use the full checkout and run its OS-specific installer with `--ready`. A full video setup prints `Full video ready` after verification and a fresh sample render.
+
 ## How to route
 1. Lower-case the request and find the row whose **keywords** match it best (most keywords matched; on a tie,
    the earlier row wins).
@@ -32,7 +34,7 @@ installs; `VSP_PACK` overrides it. Component paths below are relative to this fi
 |---|---|---|---|
 | Something broke / avoid known mistakes | why, broke, broken, went wrong, black frame, blank, lessons, mistakes, avoid, debug | `components/lessons-from-failures/COMPONENT.md` | read the matching lesson, then the component it names |
 | Production standard / quality bar | standard, checklist, quality bar, gates, blueprint, lip-sync, lip sync, character | `components/video-production-standard/COMPONENT.md` | apply the stage gates |
-| Script / text generation | script, write, rewrite, hook, outline, wording, word count, wpm, storyboard, beats list, title text | `components/script-writing/COMPONENT.md` | words = seconds x 165 / 60; edit `project.json -> lines` |
+| Script / text generation | script, retention script, storytelling script, write, rewrite, hook, outline, wording, word count, wpm, storyboard, beats list, title text | `components/script-writing/COMPONENT.md` | choose one short-form mode, then time the spoken lines |
 | Voice, music, sound, loudness | voiceover, voice-over, voice over, voice, narration, narrate, tts, speech, music, background music, soundtrack, sfx, sound effect, sound, audio, loudness, lufs, mix, piper, kokoro | `components/voice-and-audio/COMPONENT.md` | `"$(cat $PACK/.vsp-state/python)" $PACK/scripts/make_voice.py --project <dir>` (then `align_words.py`, `make_audio.py`) |
 | Captions / karaoke subtitles | captions, caption, subtitles, subtitle, karaoke, srt, vtt, closed captions, word highlight | `components/subtitles-karaoke/COMPONENT.md` | `node $PACK/scripts/subtitle_qc.mjs --project <dir>` |
 | Maps / timelines | map, maps, route, geography, country, countries, timeline, history timeline | `components/motion-graphics/guides/map-and-timeline.md` | `python "$PACK/vsp.py" install --with-maps` for real geography |

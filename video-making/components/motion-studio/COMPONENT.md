@@ -35,6 +35,8 @@ For effect recipes (kinetic text, charts, glitch, maps, ...), use the `motion-gr
   skipped on re-run if unchanged; muxes `audio/mix.wav` when present).
 
 ## 2. Beat sheet first (beats.json), before any drawing code
+Use [the directing pass](../master-video/directing-pass.md) for key shots. Match the payoff frame to `beats.json` and review the blocked sequence at tempo before polishing.
+
 Fields: `title, bpm, fps, size, duration, seed, beats[{id, t, section, action, cut, sfx[{t, type, gain}]}]`.
 - 120 BPM = 0.5 s per beat. `"cut": true` beats sit on the grid; the music bed lands an impact there.
 - Every visual action that should make a sound gets an `sfx` cue at the same time as the visual.

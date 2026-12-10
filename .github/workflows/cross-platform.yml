@@ -54,8 +54,7 @@ jobs:
       - run: node --test tests/
       - run: python scripts/router_test.py
       - run: python scripts/check_links.py
-      - run: python vsp.py install --no-link --with-chrome
-      - run: python vsp.py verify
+      - run: python vsp.py install --ready --no-link --with-chrome
       - run: python vsp.py smoke
       - if: always()
         uses: actions/upload-artifact@v5
