@@ -9,19 +9,23 @@ Chrome, ffmpeg mixing at -14 LUFS, and automatic quality checks.
 
 Linux (x86_64; Python 3.8+ bootstrap, Node 18+, ffmpeg with libx264):
 ```sh
-git clone https://github.com/namra-030604/Video-Making && cd Video-Making && sh install.sh --install-system
+git clone https://github.com/namra-030604/Video-Making && cd Video-Making && sh install.sh --install-system --ready
 ```
 macOS 14+ (Apple Silicon full video; Intel Mac automatically gets voice-only; Python 3.8+ or uv bootstrap):
 ```sh
-git clone https://github.com/namra-030604/Video-Making && cd Video-Making && sh install.sh --install-system
+git clone https://github.com/namra-030604/Video-Making && cd Video-Making && sh install.sh --install-system --ready
 ```
 Windows 10/11 x64 (PowerShell; Python 3.8+ bootstrap, Node and ffmpeg):
 ```powershell
-git clone https://github.com/namra-030604/Video-Making; cd Video-Making; powershell -ExecutionPolicy Bypass -File .\install.ps1 --install-system
+git clone https://github.com/namra-030604/Video-Making; cd Video-Making; powershell -ExecutionPolicy Bypass -File .\install.ps1 --install-system --ready
 ```
-The installer uses uv to create `.venv` with Python 3.13, downloads pinned models, fonts and Chrome, then links the skill. Install uv with `brew install uv` on macOS or `winget install --id astral-sh.uv -e` on Windows if the automatic pinned pip bootstrap is unavailable. Linux can use `python3 -m pip install --user uv==0.13.7`. Run `python3 vsp.py install --check` (or `py -3 vsp.py install --check` on Windows) first to see missing system tools and exact commands. `--install-system` (`--apt`) runs those commands only when no password prompt is needed.
+The installer uses uv to create a Python 3.13 environment and downloads checksum-pinned models, fonts, and Chrome. Interrupted asset downloads retry and resume when the server supports byte ranges. The `--ready` option runs component verification and, in the full-video tier, a fresh sample render before linking the skill. Look for **Full video ready**, **Voice-only ready**, or **Video ready without caption alignment**.
 
-**For AI agents:** Clone the repo and run the one install command above for the operator's OS. Then run `python3 vsp.py verify` and `python3 vsp.py smoke` on Linux/macOS, or `py -3 vsp.py verify` and `py -3 vsp.py smoke` on Windows; proceed with a project only when verify reports all required components PASS and smoke reports PASS. Create a project with `python3 vsp.py new my-video` and build it with `python3 vsp.py build my-video` on POSIX; use `py -3` in place of `python3` on Windows. The shell wrappers still work on POSIX; Windows uses `vsp.py` directly. See [AGENT_INSTALL.md](AGENT_INSTALL.md).
+**For AI agents:** Run the setup command above from the full checkout. A generic skill-directory copy can register the router, but the runtime comes from repository setup. Use [Agent setup and troubleshooting](AGENT_INSTALL.md) for preflight and recovery steps.
+
+## Plan and make a video
+
+Start with the [production brief](video-making/components/master-video/production-brief.md). For a narrated short, choose one [script mode](video-making/components/script-writing/COMPONENT.md), retention or storytelling. Use the [visual beat guide](video-making/components/master-video/visual-beats.md) to cue the action from aligned narration or music. Use the [directing pass and worked shot plan](video-making/components/master-video/directing-pass.md) to block the scenes that carry the piece. Follow the [master workflow](video-making/components/master-video/MASTER.md) from script to export.
 
 ## One skill: router -> master video -> components
 ```
@@ -47,6 +51,7 @@ deterministic **keyword** check, not an LLM test.
 | `scripts/` | the pipeline: `make_voice.py`, `align_words.py`, `make_audio.py`, `stills.mjs`, `render.mjs`, `subtitle_qc.mjs`, `qc_final.py`, `framediff.py`, `build.sh`, `new_project.sh`; checks: `router_test.py`, `check_links.py` |
 | `tests/router_cases.json` | sample prompts and the component each must route to |
 | `lib/browser.mjs` | a small dependency-free Chrome DevTools driver (no npm packages needed) |
+| `lib/downloads.py` | installer resume, retries, and checksum verification |
 | `examples/hello-world/` | a complete 540x960 narrated scene to copy |
 | `smoke-test/run.sh` | end-to-end test of the whole pipeline |
 | `vsp.py`, `install.sh`, `install.ps1` | portable installer, verification and pipeline; POSIX and PowerShell wrappers |

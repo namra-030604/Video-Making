@@ -1,0 +1,84 @@
+{
+  "title": "Night Bloom",
+  "fps": 30,
+  "frame_count": 150,
+  "aspect_ratio": "9:16",
+  "audio": "silent",
+  "frame_ranges": "Zero-based, with end frames exclusive.",
+  "look": {
+    "medium": "Textured botanical illustration",
+    "lighting": "Soft central bloom over a dark field",
+    "palette": {
+      "background": "#0c1918",
+      "petals": "#9dcc88",
+      "payoff_accent": "#f5b944"
+    }
+  },
+  "shots": [
+    {
+      "id": "bloom",
+      "start_frame": 0,
+      "end_frame": 150,
+      "intent": "Make the opening feel sudden after a clear buildup.",
+      "composition": {
+        "eye_path": [
+          "Bud at center",
+          "Petal tips at the opening",
+          "Pollen moving outward"
+        ],
+        "clear_space": "Keep the margin around the petals free of text and decoration.",
+        "camera": "Locked."
+      },
+      "payoff": {
+        "frame": 60,
+        "seconds": 2,
+        "cue": "First fully open pose after the smear."
+      },
+      "performance": {
+        "anticipation": {
+          "start_frame": 28,
+          "end_frame": 58,
+          "action": "Petals curl and compress inward."
+        },
+        "release": {
+          "start_frame": 58,
+          "end_frame": 60,
+          "action": "Hold a directional outward smear for two frames."
+        },
+        "settle": {
+          "start_frame": 60,
+          "end_frame": 100,
+          "action": "Petals overshoot and settle while pollen drifts outward."
+        },
+        "return": {
+          "start_frame": 100,
+          "end_frame": 150,
+          "action": "Ease petals back to the opening state as the pollen fades."
+        },
+        "cadence": {
+          "petal_pose_hold_frames": 2,
+          "pollen_hold_frames": 1
+        }
+      },
+      "ending": {
+        "type": "loop",
+        "next_frame": 0,
+        "review": "Replay the encoded last-to-first join and check for a jump in pose or motion."
+      },
+      "avoid": [
+        "Competing motion in the margins",
+        "A full-screen flash at the payoff",
+        "An extra copy of the opening frame at the end"
+      ],
+      "review_frames": [
+        0,
+        54,
+        58,
+        59,
+        60,
+        98,
+        149
+      ]
+    }
+  ]
+}

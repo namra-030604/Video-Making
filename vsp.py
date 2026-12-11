@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Portable, standard-library entry point for the video skill pack."""
 import argparse
-import hashlib
 import json
 import os
 import platform
@@ -11,9 +10,10 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 import zipfile
 from pathlib import Path
+
+from lib.downloads import download, sha256
 
 ROOT = Path(__file__).resolve().parent
 
@@ -44,6 +44,7 @@ FONTS = [('Inter.ttf', 'ofl/inter/Inter%5Bopsz,wght%5D.ttf', '29160a80ff49ddcab2
          ('Caveat.ttf', 'ofl/caveat/Caveat%5Bwght%5D.ttf', '0bdb6b660482d31531b3945849fba5916b3ef8695da7024a9e6b9ee3c4157988'),
          ('Caveat-OFL.txt', 'ofl/caveat/OFL.txt', '1f9d81d094273d82f3898a1ee8b598a717d050ecbf5ff7bede105b704880157b')]
 MMS_SHA = '20ef12963ab4924bef49ac4fc7f58ad5da2ee43b2c11bc8c853c9b90ecdbc680'
+MMS_URL = 'https://dl.fbaipublicfiles.com/mms/torchaudio/ctc_alignment_mling_uroman/model.pt'
 HINTS = {'linux': 'sudo apt-get install -y ffmpeg nodejs npm', 'darwin': 'brew install ffmpeg node',
          'win32': 'winget install -e --id Gyan.FFmpeg; winget install -e --id OpenJS.NodeJS.LTS'}
 
@@ -97,33 +98,6 @@ def voice_only(key=None, forced=False, include_state=True):
 
 def venv_python(os_name=None):
     return VENV / ('Scripts/python.exe' if (os_name or sys.platform) == 'win32' else 'bin/python')
-
-
-def sha256(path):
-    h = hashlib.sha256()
-    with open(path, 'rb') as src:
-        for chunk in iter(lambda: src.read(1024 * 1024), b''):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def download(url, dest, expected):
-    dest = Path(dest)
-    if dest.is_file() and sha256(dest) == expected:
-        print('  cached:', dest.name)
-        return dest
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    part = dest.with_name(dest.name + '.part')
-    try:
-        with urllib.request.urlopen(url, timeout=60) as src, open(part, 'wb') as out:
-            shutil.copyfileobj(src, out)
-        if sha256(part) != expected:
-            fail('SHA256 mismatch: %s' % url)
-        part.replace(dest)
-    finally:
-        part.unlink(missing_ok=True)
-    print('  downloaded and verified:', dest.name)
-    return dest
 
 
 def available_memory_mb(system=None):
@@ -223,8 +197,23 @@ def check_system(install=False, dry=False, voice=False):
             argv = c.split()
             if manager == 'apt' and hasattr(os, 'geteuid') and os.geteuid() == 0:
                 argv = argv[1:]
-            subprocess.run(argv, check=True)
-        return check_system(dry=True, voice=voice)
+            if manager == 'winget':
+                import ctypes
+                argv += ['--silent', '--disable-interactivity', '--source', 'winget']
+                if not ctypes.windll.shell32.IsUserAnAdmin():
+                    argv += ['--scope', 'user']
+            try:
+                subprocess.run(argv, check=True)
+            except (subprocess.CalledProcessError, OSError) as exc:
+                if manager != 'winget':
+                    raise
+                fail(f'WinGet could not install without interaction ({exc}). Run `{c}` in PowerShell, '
+                     'review any agreement or administrator prompt, then reopen PowerShell and rerun setup.')
+        found = check_system(dry=True, voice=voice)
+        if not found and manager == 'winget':
+            print('WinGet finished, but one or more tools are unavailable in this session. '
+                  'Open a new PowerShell window and rerun setup.')
+        return found
     from vsp_common import tool_path
     if not voice:
         node = tool_path('node')
@@ -387,9 +376,7 @@ def install(a):
     for name, rel, sha in FONTS:
         download('https://raw.githubusercontent.com/google/fonts/' + FONT_COMMIT + '/' + rel, CACHE / 'fonts' / name, sha)
     if not voice and not a.skip_aligner:
-        run(py, '-c', 'import torchaudio; torchaudio.pipelines.MMS_FA.get_model(dl_kwargs={"progress": False})')
-        if sha256(CACHE / 'torch/hub/checkpoints/model.pt') != MMS_SHA:
-            fail('MMS_FA model checksum mismatch')
+        download(MMS_URL, CACHE / 'torch/hub/checkpoints/model.pt', MMS_SHA)
     if not voice and not a.no_chrome:
         # A pinned Chrome is installed for reproducible first use; existing cached copy is reused.
         install_chrome(key)
@@ -409,9 +396,25 @@ def install(a):
         sys.path.insert(0, str(ROOT / 'scripts'))
         from vsp_common import tool_path
         print('Blender:', tool_path('blender', required=False) or 'optional; install from blender.org')
+    ready = getattr(a, 'ready', False)
+    if ready:
+        if verify(a):
+            return 1
+        if not voice:
+            with tempfile.TemporaryDirectory(prefix='ready-', dir=STATE) as temporary:
+                if smoke(a, out=Path(temporary)):
+                    return 1
     if not a.no_link:
         link_skills(a)
-    print('Install complete. Next: python vsp.py verify; ' + ('python vsp.py voice <project>' if voice else 'python vsp.py smoke'))
+    if ready:
+        if voice:
+            print('Voice-only ready')
+        elif a.skip_aligner:
+            print('Video ready without caption alignment')
+        else:
+            print('Full video ready')
+    else:
+        print('Dependencies installed. Run python vsp.py verify' + (' to check voice support.' if voice else ' and python vsp.py smoke to check video readiness.'))
     return 0
 
 
@@ -519,7 +522,7 @@ def verify(a):
     return 0 if good else 1
 
 
-def build(a):
+def build(a, preview=False):
     if voice_only(os_key()): fail(VOICE_ONLY_MESSAGE)
     py = venv_python()
     if not py.exists(): fail('Install first: python vsp.py install')
@@ -535,8 +538,15 @@ def build(a):
              ('audio', [py, ROOT / 'scripts/make_audio.py', '--project', project, *force]),
              ('stills', [tool_path('node'), ROOT / 'scripts/stills.mjs', '--project', project, '--scan']),
              ('render', [tool_path('node'), ROOT / 'scripts/render.mjs', '--project', project]),
-             ('subtitles', [tool_path('node'), ROOT / 'scripts/subtitle_qc.mjs', '--project', project]),
+             ('subtitles', [tool_path('node'), ROOT / 'scripts/subtitle_qc.mjs', '--project', project, '--all-words']),
              ('qc', [py, ROOT / 'scripts/qc_final.py', '--project', project])]
+    if preview:
+        steps = steps[:4]
+        cmd = steps[-1][1]
+        if not getattr(a, 'scan', False):
+            cmd[:] = [part for part in cmd if part != '--scan']
+        times = getattr(a, 'times', None)
+        cmd.extend(['--check', '--times', times] if times else ['--check', '--n', '8'])
     if a.skip_aligner:
         steps = [x for x in steps if x[0] not in ('align', 'subtitles')]
     for name, cmd in steps:
@@ -545,12 +555,12 @@ def build(a):
     return 0
 
 
-def smoke(a):
+def smoke(a, out=None):
     if voice_only(os_key()): fail(VOICE_ONLY_MESSAGE)
     ram = available_memory_mb()
     if ram is not None and ram < 1500: print('WARN: only %d MB RAM available; heavy stages may fail.' % ram)
-    out = ROOT / 'smoke-test/out'
-    if a.clean and out.exists(): shutil.rmtree(out)
+    out = ROOT / 'smoke-test/out' if out is None else out
+    if getattr(a, 'clean', False) and out.exists(): shutil.rmtree(out)
     project = out / 'project'
     project.mkdir(parents=True, exist_ok=True)
     if not (project / 'project.json').exists():
@@ -566,7 +576,7 @@ def smoke(a):
              ('audio', [py, ROOT / 'scripts/make_audio.py', '--project', project]),
              ('stills', [tool_path('node'), ROOT / 'scripts/stills.mjs', '--project', project, '--n', '6', '--scan']),
              ('render', [tool_path('node'), ROOT / 'scripts/render.mjs', '--project', project]),
-             ('subtitles', [tool_path('node'), ROOT / 'scripts/subtitle_qc.mjs', '--project', project]),
+             ('subtitles', [tool_path('node'), ROOT / 'scripts/subtitle_qc.mjs', '--project', project, '--all-words']),
              ('qc', [py, ROOT / 'scripts/qc_final.py', '--project', project])]
     if a.skip_aligner: steps = [x for x in steps if x[0] not in ('align', 'subtitles')]
     for name, cmd in steps:
@@ -629,6 +639,7 @@ def main():
     ins = sub.add_parser('install', help='install pinned dependencies and assets')
     ins.add_argument('--check', '--dry-run', action='store_true', help='report missing tools and planned commands; change nothing')
     ins.add_argument('--install-system', '--apt', action='store_true', help='install missing system tools without a password prompt')
+    ins.add_argument('--ready', action='store_true', help='verify the installed tier and smoke-test full video before linking')
     for flag in ('with-chrome', 'no-chrome', 'with-maps', 'with-puppeteer', 'with-hyperframes', 'with-remotion', 'with-blender', 'skip-aligner', 'voice-only', 'no-link', 'link-codex', 'link-claude', 'copy', 'relink'):
         ins.add_argument('--' + flag, action='store_true')
     ins.add_argument('--skills-dir')
@@ -640,8 +651,13 @@ def main():
     for flag in ('link-codex', 'link-claude', 'copy', 'relink'): link.add_argument('--' + flag, action='store_true')
     link.add_argument('--skills-dir')
     sub.add_parser('uninstall-notes', help='show installed paths; remove nothing')
-    b = sub.add_parser('build', help='run the seven-stage pipeline')
-    b.add_argument('project'); b.add_argument('--force', action='store_true'); b.add_argument('--skip-aligner', action='store_true')
+    for command, help_text in [('preview', 'prepare narration and aligned review stills'),
+                               ('build', 'run the seven-stage pipeline')]:
+        b = sub.add_parser(command, help=help_text)
+        b.add_argument('project'); b.add_argument('--force', action='store_true'); b.add_argument('--skip-aligner', action='store_true')
+        if command == 'preview':
+            b.add_argument('--times', help='comma-separated still times in seconds')
+            b.add_argument('--scan', action='store_true', help='also scan the whole duration for blank or static frames')
     sm = sub.add_parser('smoke', help='run the sample end-to-end')
     sm.add_argument('--clean', action='store_true'); sm.add_argument('--skip-aligner', action='store_true')
     n = sub.add_parser('new', help='scaffold a project')
@@ -661,10 +677,11 @@ def main():
     if a.command == 'link-skills': return link_skills(a)
     if a.command == 'new': return new(a)
     if a.command in ('voice', 'audio'): return voice_or_audio(a)
-    if a.command in ('install', 'verify', 'build', 'smoke'):
+    if a.command in ('install', 'verify', 'preview', 'build', 'smoke'):
         if sys.version_info < (3, 8): fail('Bootstrap Python 3.8+ required; install with uv, then use Python 3.13.')
         if a.command == 'install': return install(a)
         if a.command == 'verify': return verify(a)
+        if a.command == 'preview': return build(a, preview=True)
         if a.command == 'build': return build(a)
         return smoke(a)
     return 0

@@ -45,6 +45,8 @@ earlier one. The failure history behind each rule is in the `lessons-from-failur
 - **Gate:** pace and match targets met; the hook reads in 2 s.
 
 ## 3. Stage 2: Frame-by-frame blueprint (FRAMES.md + shot_plan.json)
+For key shots, add the [directing decisions](../master-video/directing-pass.md) to the same `shot_plan.json`. Draft the composition early, lock the payoff frame to the measured cue, and block the timing before finishing the art.
+
 For every shot: time range locked to aligned words (cut 0-0.15 s before the key word), the spoken line, the one
 dominant idea, layout, background, characters with pose and expression, props, fore/mid/background, particles
 and ambient life, main action with its easing, secondary actions, camera move, transition (hard cut by default),

@@ -4,11 +4,13 @@
 // Requires the scene's renderFrame(t) to return {subtitleBoxes:[[x,y,w,h],...], activeWord, activeStart}.
 // Checks: (1) every subtitle box stays inside the safe zone (project.subtitles.safe_top..safe_bottom as a fraction
 // of height, and inside the width) sampled every 0.1 s; (2) each aligned word becomes the highlighted word within
-// one frame of its aligned start (up to 60 words sampled evenly). Writes out/subtitle_qc.json. Exit 1 on failure.
+// one frame of its aligned start (all words with --all-words, otherwise a sample of up to 60).
+// Writes out/subtitle_qc.json. Exit 1 on failure.
 import {writeFile, mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {launch} from '../lib/browser.mjs';
 import {requireVideoTier, args, loadProject} from './common.mjs';
+import {wordSampleStep} from './review_args.mjs';
 try { requireVideoTier(); } catch (e) { console.error(e.message); process.exit(1); }
 
 const A = args(), P = await loadProject(A.project || '.');
@@ -22,7 +24,7 @@ try {
     for (const [x, y, w, h] of m.subtitleBoxes || [])
       if (x < W * side - 0.5 || x + w > W * (1 - side) + 0.5 || y < H * top - 0.5 || y + h > H * bottom + 0.5) report.safe_area.violations.push({t: +t.toFixed(2), box: [x, y, w, h].map(Math.round)});
   }
-  const step = Math.max(1, Math.ceil(words.length / 60));
+  const step = wordSampleStep(A['all-words'], words.length);
   for (let i = 0; i < words.length; i += step) {
     const w = words[i]; let first = null;
     for (let f = Math.max(0, Math.floor(w.start * fps) - 3); f <= Math.ceil(w.start * fps) + 3; f++) {

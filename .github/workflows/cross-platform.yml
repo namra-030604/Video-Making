@@ -48,15 +48,13 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: .vsp-cache
-          key: vsp-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('requirements*.txt', 'vsp.py') }}
+          key: vsp-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('requirements*.txt', 'vsp.py', 'lib/downloads.py') }}
       - run: python vsp.py install --check
       - run: python -m unittest discover -s tests
       - run: node --test tests/
       - run: python scripts/router_test.py
       - run: python scripts/check_links.py
-      - run: python vsp.py install --no-link --with-chrome
-      - run: python vsp.py verify
-      - run: python vsp.py smoke
+      - run: python vsp.py install --ready --no-link --with-chrome
       - if: always()
         uses: actions/upload-artifact@v5
         with:

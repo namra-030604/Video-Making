@@ -8,12 +8,17 @@ import {mkdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {launch} from '../lib/browser.mjs';
 import {requireVideoTier, args, loadProject, run, note} from './common.mjs';
+import {timesAreInvalid} from './review_args.mjs';
 try { requireVideoTier(); } catch (e) { console.error(e.message); process.exit(1); }
 
 const A = args(), P = await loadProject(A.project || '.');
 const {root, project, meta, words, duration} = P;
 const n = +(A.n || 6);
 const times = A.times ? String(A.times).split(',').map(Number) : Array.from({length: n}, (_, i) => +(duration * (i + 0.5) / n).toFixed(3));
+if (timesAreInvalid(A.times, times, duration)) {
+  console.error(`--times requires comma-separated seconds in [0, ${duration}).`);
+  process.exit(1);
+}
 const dir = join(root, 'out/stills'); await mkdir(dir, {recursive: true});
 const b = await launch({root, page: A.page || project.page || 'index.html', tag: 'stills', initData: {project, words, meta}});
 let checkFailed = false;

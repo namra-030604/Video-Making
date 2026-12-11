@@ -1,8 +1,28 @@
 # Agent install guide
 
-Use the OS-specific one-line clone and install command in [README.md](README.md). The native command after cloning is `python3 vsp.py install` on Linux/macOS or `py -3 vsp.py install` on Windows. The POSIX `install.sh` and Windows `install.ps1` wrappers call the same Python CLI. `install --check`, `check`, and `install --dry-run` list present/missing system tools and exact install commands without making changes. `--install-system` runs package manager commands only without a password prompt; `--apt` is an alias. If no supported bootstrap Python or pip is available, install uv with `brew install uv` (macOS), `winget install --id astral-sh.uv -e` (Windows), or `python3 -m pip install --user uv==0.13.7` (Linux), then rerun.
+## Install and verify readiness
 
-The installer creates `.venv` with uv-managed Python 3.13 and writes `.vsp-state/python` for compatibility. It uses `requirements.lock.txt` for full video and `requirements-voice.lock.txt` for voice-only mode and verifies SHA256 for all model/font/Chrome downloads. The cache is `VSP_CACHE` or `${XDG_CACHE_HOME:-~/.cache}/video-skill-pack` on every OS. Chrome-for-Testing is pinned per platform. It links `video-making` into existing Codex/Claude skill directories; on Windows it copies by default. Use `python vsp.py link-skills --skills-dir DIR` for another agent, `--copy` to copy, or `--relink` to repoint a previous pack link.
+Run the OS-specific quick start in the [README](README.md). Use a full checkout, since the skill router depends on scripts and assets outside its own directory. The PowerShell and shell wrappers accept the same options.
+
+| Task | CLI |
+| --- | --- |
+| Inspect prerequisites without installing | `python vsp.py install --check` |
+| Install dependencies, verify, render a fresh full-video sample, and link the skill | `python vsp.py install --ready` |
+| Install missing system tools as part of setup | Add `--install-system` |
+| Install and verify without linking into an agent | Add `--no-link` |
+| Link a verified checkout to a custom skill directory | `python vsp.py link-skills --skills-dir DIR` |
+
+Use `py -3` in PowerShell or `python3` on POSIX if `python` is unavailable. The installer creates `.venv`, using the pinned dependencies from the full-video or voice-only lockfile when uv is available. A plain `install` completes dependency setup. Use `--ready` when preparing a new skill installation for use.
+
+## Recover from setup failures
+
+- **Interrupted download.** Rerun the same command. Verified assets are reused, and partial assets are resumed when supported. A checksum mismatch forces a fresh transfer.
+- **WinGet needs interaction.** The automatic step uses silent, noninteractive mode and requests user scope from an unelevated session. If a tool requires an agreement or administrator approval, run the manual command shown in the error, reopen PowerShell, and rerun setup.
+- **Codex sees the skill but cannot find the pack.** Run setup from the full clone. Keep the clone in place after linking. If a previously managed skill points to another clone, run `link-skills --relink` from the verified checkout.
+- **Bootstrap Python or uv is unavailable.** Install uv with `brew install uv` on macOS or `winget install --id astral-sh.uv -e` on Windows. On Linux with Python and pip, use `python3 -m pip install --user uv==0.13.7`.
+- **The local browser cannot reach loopback.** Set `VSP_NO_SERVER=1` for a file-based run. Projects using pack-served assets or fonts must load them from local paths for this mode.
+
+The cache is `VSP_CACHE` or `${XDG_CACHE_HOME:-~/.cache}/video-skill-pack`. The installer writes `.vsp-state/python` to locate the project interpreter. Windows copies the skill by default.
 
 ## Supported systems
 
@@ -10,15 +30,19 @@ Linux x86_64, **macOS 14 or newer**, and Windows 10/11 x64 are supported. Full v
 
 ## Verify and work
 
+`install --ready` verifies the installed tier and, for full video, renders a fresh sample before linking the skill. It prints one of **Full video ready**, **Voice-only ready**, or **Video ready without caption alignment**.
+
 ```text
-python3 vsp.py verify
-python3 vsp.py smoke
+python3 vsp.py install --ready
+python3 vsp.py preview my-video
+python3 vsp.py preview my-video --times 1.8,2,3.2
+python3 vsp.py preview my-video --scan
 python3 vsp.py new my-video
 python3 vsp.py build my-video
 ```
 On Windows PowerShell, replace `python3` with `py -3`.
 
-`verify` exercises the installed tier; full video checks packages, ffmpeg, ffprobe, models, Chrome rendering, routing and links. `smoke` runs the seven stages with restart markers under `smoke-test/out/`, then requires `qc_final.json` to say `pass: true`. `smoke --clean` restarts. `build <dir> --force` rebuilds stages. `new <dir> --motion --vertical` scaffolds a vertical motion-studio project. Use `python vsp.py uninstall-notes` to list installed paths; it removes nothing.
+`preview <project>` runs voice, alignment, audio, and review stills with a determinism check. It does not scan the whole duration or render the video. Add `--scan` to sample for blank or static frames, and `--times` for exact cue times. `verify` exercises the installed tier; full video checks packages, ffmpeg, ffprobe, models, Chrome rendering, routing and links. `smoke` runs the seven stages with restart markers under `smoke-test/out/`, then requires `qc_final.json` to say `pass: true`. `smoke --clean` restarts. `build <dir> --force` rebuilds stages. `new <dir> --motion --vertical` scaffolds a vertical motion-studio project. Use `python vsp.py uninstall-notes` to list installed paths; it removes nothing.
 
 Set `VSP_FFMPEG`, `VSP_FFPROBE`, `VSP_NODE`, `VSP_BLENDER` or `CHROME` for nonstandard executable locations. The finder also checks PATH and common Homebrew, WinGet, Chocolatey, ffmpeg and Blender directories. `--with-blender` checks the optional Blender executable. `--with-maps`, `--with-puppeteer`, `--with-hyperframes` and `--with-remotion` install optional npm packages.
 
